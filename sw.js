@@ -1,7 +1,7 @@
 // Service worker: guarda los archivos de la app en el iPhone para que
 // funcione sin internet. Si cambias algún archivo, sube el número de VERSION
 // para que el iPhone descargue la versión nueva.
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = `espanol-maria-${VERSION}`;
 const ARCHIVOS = [
   './',

@@ -5,7 +5,10 @@
 import { UNIDADES, buscarUnidad } from './content/units.js';
 import { crearMotor } from './engine/index.js';
 import { REGLAS } from './engine/corrections.js';
-import { hablar, escuchar, puedeEscuchar, puedeHablar } from './speech.js';
+import {
+  hablar, callar, escuchar, dejarDeEscuchar, puedeEscuchar, puedeHablar,
+  desbloquearAudio, siNoSuena, mensajeErrorMicrofono, listarVoces, usarVoz, vozActual,
+} from './speech.js';
 import * as progreso from './progress.js';
 
 const app = document.getElementById('app');
@@ -47,8 +50,12 @@ function pantallaInicio() {
     <button class="boton principal" id="seguir">Seguir: Unidad ${siguiente.numero} ${siguiente.icono}</button>
     <h2>Unidades</h2>
     <div class="lista">${tarjetas}</div>
-    <button class="boton secundario" id="avance">📈 Mi avance</button>
+    <div class="fila-botones">
+      <button class="boton secundario" id="avance">📈 Mi avance</button>
+      <button class="boton secundario" id="voz">🗣️ Voz</button>
+    </div>
   `));
+  app.querySelector('#voz').onclick = () => irA('#/voz');
   app.querySelector('#seguir').onclick = () => irA(`#/clase/${siguiente.id}`);
   app.querySelector('#avance').onclick = () => irA('#/avance');
   app.querySelectorAll('[data-unidad]').forEach((b) => (b.onclick = () => irA(`#/clase/${b.dataset.unidad}`)));
@@ -62,13 +69,59 @@ function barra(fase) {
 
 function cabeceraClase(u, fase) {
   return `<header class="cabecera-clase">
-      <button class="volver" id="volver" aria-label="Volver al inicio">‹</button>
-      <span>${u.icono} Unidad ${u.numero}: ${esc(u.titulo)}</span>
+      <button class="boton-chico" id="volver" aria-label="Salir al inicio">‹ Inicio</button>
+      <span class="titulo-clase">${u.icono} Unidad ${u.numero}</span>
+      <button class="boton-chico" id="pausa" aria-label="Pausar la clase">⏸ Pausa</button>
     </header>${barra(fase)}`;
 }
 
+// Detiene voz y micrófono (al pausar, salir o cambiar de pantalla).
+function detenerTodo() {
+  callar();
+  dejarDeEscuchar();
+}
+
+function mostrarPausa() {
+  detenerTodo();
+  const capa = h(`
+    <div class="capa" id="capa-pausa" role="dialog" aria-modal="true" aria-label="Clase en pausa">
+      <div class="dialogo">
+        <p class="grande">⏸</p>
+        <h2>Clase en pausa</h2>
+        <p class="ayuda">La voz y el micrófono quedan detenidos. Sigue cuando quieras.</p>
+        <button class="boton principal" id="reanudar">▶ Seguir</button>
+        <button class="boton secundario" id="salir">Salir al inicio</button>
+      </div>
+    </div>`);
+  document.body.append(capa);
+  const quitar = () => document.getElementById('capa-pausa')?.remove();
+  document.getElementById('reanudar').onclick = quitar;
+  document.getElementById('salir').onclick = () => {
+    quitar();
+    irA('#/');
+  };
+}
+
 function conectarVolver() {
-  app.querySelector('#volver').onclick = () => irA('#/');
+  app.querySelector('#volver').onclick = () => {
+    detenerTodo();
+    irA('#/');
+  };
+  const pausa = app.querySelector('#pausa');
+  if (pausa) pausa.onclick = mostrarPausa;
+}
+
+// Aviso visible cuando la voz no logra sonar (lo más común: modo silencio).
+function avisoSinSonido() {
+  if (document.getElementById('aviso-sonido')) return;
+  const aviso = h(`
+    <div class="aviso" id="aviso-sonido" role="status">
+      <span>🔇 ¿No escuchas la voz? Saca el iPhone del <b>modo silencio</b> (interruptor del costado) y sube el volumen.</span>
+      <button class="boton-chico" id="cerrar-aviso" aria-label="Cerrar aviso">✕</button>
+    </div>`);
+  document.body.append(aviso);
+  document.getElementById('cerrar-aviso').onclick = () => document.getElementById('aviso-sonido')?.remove();
+  setTimeout(() => document.getElementById('aviso-sonido')?.remove(), 12000);
 }
 
 function fasePalabras(u) {
@@ -83,24 +136,32 @@ function fasePalabras(u) {
         <p class="pt">🇧🇷 ${esc(p.pt)}</p>
         <p class="ejemplo">«${esc(p.ejemplo)}»</p>
         <div class="fila">
-          <button class="boton redondo" id="oir" aria-label="Escuchar">🔊</button>
-          <button class="boton redondo" id="lento" aria-label="Escuchar lento">🐢</button>
+          <button class="boton-audio" id="oir"><span class="boton redondo">🔊</span><small>Escuchar</small></button>
+          <button class="boton-audio" id="lento"><span class="boton redondo">🐢</span><small>Lento</small></button>
         </div>
         <p class="ayuda">Escucha y repite en voz alta.</p>
       </section>
       <button class="boton principal" id="sig">${i < u.palabras.length - 1 ? 'Siguiente' : 'Terminé las palabras'}</button>
     `));
     conectarVolver();
-    const decir = (lento) => hablar(`${p.es}. ${p.ejemplo}`, { lento });
-    app.querySelector('#oir').onclick = () => decir(false);
-    app.querySelector('#lento').onclick = () => decir(true);
+    // El botón se ilumina mientras la voz habla, para que se note que funciona.
+    const decir = async (lento, boton) => {
+      app.querySelectorAll('.boton-audio').forEach((b) => b.classList.remove('hablando'));
+      boton?.classList.add('hablando');
+      await hablar(`${p.es}. ${p.ejemplo}`, { lento });
+      boton?.classList.remove('hablando');
+    };
+    const oir = app.querySelector('#oir');
+    const lento = app.querySelector('#lento');
+    oir.onclick = () => decir(false, oir);
+    lento.onclick = () => decir(true, lento);
     app.querySelector('#sig').onclick = () => {
       progreso.registrarPalabra(p.es);
       i += 1;
       if (i < u.palabras.length) mostrar();
       else faseTrampa(u);
     };
-    decir(false);
+    decir(false, oir);
   };
   mostrar();
 }
@@ -213,7 +274,7 @@ async function faseConversacion(u) {
   const mic = app.querySelector('#mic');
   if (mic) {
     mic.onclick = async () => {
-      if (mic.classList.contains('escuchando')) return escuchar.detener?.();
+      if (mic.classList.contains('escuchando')) return dejarDeEscuchar();
       mic.classList.add('escuchando');
       try {
         const dicho = await escuchar({ alParcial: (t) => (input.value = t) });
@@ -221,10 +282,8 @@ async function faseConversacion(u) {
         if (dicho) enviar(dicho);
       } catch (e) {
         mic.classList.remove('escuchando');
-        const msg = e.message === 'not-allowed'
-          ? 'Necesito permiso para usar el micrófono. Mientras tanto, puedes escribir.'
-          : 'No pude escucharte. Prueba de nuevo o escribe tu respuesta.';
-        burbuja('nota', msg);
+        burbuja('nota', mensajeErrorMicrofono(e.message));
+        if (e.message !== 'no-speech') input.focus();
       }
     };
   }
@@ -254,7 +313,7 @@ function pantallaAvance() {
     ? `<ul class="errores">${r.erroresSemana.map(([id, n]) => `<li><span>${esc(titulos[id] || id)}</span><b>${n}</b></li>`).join('')}</ul>`
     : '<p class="ayuda">Esta semana no hay errores repetidos. ¡Muy bien!</p>';
   pintar(h(`
-    <header class="cabecera-clase"><button class="volver" id="volver" aria-label="Volver">‹</button><span>📈 Mi avance</span></header>
+    <header class="cabecera-clase"><button class="boton-chico" id="volver" aria-label="Volver al inicio">‹ Inicio</button><span class="titulo-clase">📈 Mi avance</span></header>
     <div class="metricas">
       <div><b>${r.diasSemana}/7</b><small>días esta semana (meta: 5)</small></div>
       <div><b>${r.racha}</b><small>días seguidos</small></div>
@@ -266,6 +325,46 @@ function pantallaAvance() {
     <p class="ayuda">Tu progreso se guarda solo en este iPhone.</p>
   `));
   conectarVolver();
+}
+
+// ---------- Voz ----------
+function pantallaVoz() {
+  const voces = listarVoces();
+  const actual = vozActual();
+  const fila = (v) => `
+    <div class="voz ${actual && v.voiceURI === actual.voiceURI ? 'elegida' : ''}">
+      <button class="voz-nombre" data-usar="${esc(v.voiceURI)}">
+        <strong>${esc(v.name)}</strong><small>${esc(v.lang)}${/premium|enhanced|mejorad/i.test(v.name) ? ' · alta calidad' : ''}</small>
+      </button>
+      <button class="boton-chico" data-probar="${esc(v.voiceURI)}" aria-label="Probar ${esc(v.name)}">▶ Probar</button>
+    </div>`;
+  pintar(h(`
+    <header class="cabecera-clase"><button class="boton-chico" id="volver" aria-label="Volver al inicio">‹ Inicio</button><span class="titulo-clase">🗣️ Voz</span></header>
+    <p>Elige la voz que más te guste. Toca ▶ para escucharla y luego toca su nombre.</p>
+    ${voces.length ? `<div class="lista">${voces.map(fila).join('')}</div>` : '<p class="ayuda">Todavía no encuentro voces en español. Espera unos segundos y vuelve a abrir esta pantalla.</p>'}
+    <div class="frase-dia">
+      <strong>¿Suena robótica?</strong><br>
+      El iPhone tiene voces más naturales gratis. Descárgalas en <b>Ajustes › Accesibilidad › Contenido leído › Voces › Español</b>
+      y elige una versión <b>Premium</b> o <b>Mejorada</b>. Después vuelve aquí y elígela.
+    </div>
+  `));
+  conectarVolver();
+  const muestra = 'Hola, María. ¿Cómo estás? Hoy vamos a practicar español juntos.';
+  app.querySelectorAll('[data-probar]').forEach((b) => {
+    b.onclick = () => {
+      const anterior = vozActual();
+      usarVoz(b.dataset.probar);
+      hablar(muestra);
+      if (anterior) usarVoz(anterior.voiceURI);
+    };
+  });
+  app.querySelectorAll('[data-usar]').forEach((b) => {
+    b.onclick = () => {
+      usarVoz(b.dataset.usar);
+      hablar('¡Perfecto! Usaré esta voz.');
+      pantallaVoz();
+    };
+  });
 }
 
 // ---------- Navegación ----------
@@ -280,10 +379,25 @@ function router() {
     progreso.registrarDia();
     fasePalabras(buscarUnidad(id));
   } else if (ruta === 'avance') pantallaAvance();
+  else if (ruta === 'voz') pantallaVoz();
   else pantallaInicio();
 }
 
-window.addEventListener('hashchange', router);
+window.addEventListener('hashchange', () => {
+  detenerTodo();
+  document.getElementById('capa-pausa')?.remove();
+  router();
+});
+
+// iOS: el sonido solo se habilita después de un toque. Lo hacemos en el primero.
+['pointerdown', 'touchend', 'click'].forEach((ev) =>
+  document.addEventListener(ev, desbloquearAudio, { once: true, capture: true }));
+siNoSuena(avisoSinSonido);
+
+// Si María cambia de app o bloquea el teléfono, se calla la voz y el micrófono.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) detenerTodo();
+});
 router();
 
 if (!puedeHablar()) console.warn('Este navegador no tiene voz (speechSynthesis).');

@@ -51,6 +51,11 @@ Ojo: GitHub Pages en un repositorio **privado** requiere un plan pago (GitHub Pr
 
 **Instalar en el iPhone de María:** abrir la dirección en **Safari** → botón **Compartir** → **Agregar a pantalla de inicio**.
 
+## Si no se escucha la voz o suena robótica
+
+- **Modo silencio:** en el iPhone, la voz de las páginas web no suena si el teléfono está en silencio (interruptor del costado). La app muestra un aviso si la voz no arranca.
+- **Voces más naturales (gratis):** en el iPhone, Ajustes › Accesibilidad › Contenido leído › Voces › Español, y descargar una voz **Premium** o **Mejorada**. Luego, en la app, botón **🗣️ Voz** para elegirla. La app prefiere sola las voces de alta calidad si están instaladas.
+
 ## Limitaciones conocidas
 
 - **Conversación con guiones:** entiende las respuestas esperadas de cada diálogo y los errores típicos, pero no frases muy libres. Tras 2 intentos, le da la respuesta a María y sigue, para que nunca se quede atascada.
