@@ -121,3 +121,42 @@ button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-c
 .metricas b { font-size: 28px; }
 .errores { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
 .errores li { display: flex; justify-content: space-between; background: var(--tarjeta); border: 1px solid var(--borde); padding: 12px 14px; border-radius: 12px; }
+
+/* Botones de la cabecera de clase: Inicio y Pausa, fáciles de ver y tocar. */
+.cabecera-clase { justify-content: space-between; }
+.titulo-clase { flex: 1; text-align: center; }
+.boton-chico {
+  border: 1px solid var(--borde); background: var(--tarjeta); border-radius: 999px;
+  padding: 8px 14px; min-height: 40px; font-size: 16px; font-weight: 600;
+}
+
+/* Pantalla de pausa */
+.capa {
+  position: fixed; inset: 0; background: rgb(0 0 0 / 0.45); z-index: 10;
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+}
+.dialogo {
+  background: var(--fondo); border-radius: 20px; padding: 24px; width: 100%; max-width: 420px;
+  display: flex; flex-direction: column; gap: 12px; text-align: center;
+}
+
+/* Aviso de "no se escucha la voz" */
+.aviso {
+  position: fixed; left: 16px; right: 16px; top: calc(env(safe-area-inset-top) + 12px); z-index: 9;
+  background: var(--nota); border: 1px solid var(--casi); border-radius: 14px; padding: 12px 14px;
+  display: flex; gap: 10px; align-items: center; font-size: 16px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.15);
+}
+.aviso span { flex: 1; }
+
+/* Botones de audio con texto debajo; se iluminan mientras habla la voz. */
+.boton-audio { border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0; }
+.boton-audio small { font-size: 14px; }
+.boton-audio.hablando .boton { background: var(--acento); color: #fff; border-color: var(--acento); animation: latido 0.9s infinite; }
+
+.fila-botones { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+/* Pantalla de elegir voz */
+.voz { display: flex; align-items: center; gap: 8px; background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 14px; padding: 8px 10px; }
+.voz.elegida { border-color: var(--bien); box-shadow: 0 0 0 2px var(--bien) inset; }
+.voz-nombre { flex: 1; border: 0; background: none; text-align: left; display: flex; flex-direction: column; padding: 6px 4px; min-height: 44px; }
+.voz.elegida .voz-nombre strong::after { content: " ✓"; color: var(--bien); }
