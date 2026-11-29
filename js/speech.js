@@ -12,6 +12,8 @@
 //    suena. No se puede detectar directamente, así que si la voz no empieza
 //    en unos segundos avisamos con `alSinSonido`.
 
+import { partirFrases } from './frases.js';
+
 const sintesis = 'speechSynthesis' in window ? window.speechSynthesis : null;
 let vozEspanol = null;
 let fraseActual = null;
@@ -89,6 +91,11 @@ export function desbloquearAudio() {
   u.lang = 'es-CL';
   sintesis.speak(u);
   if (!vozEspanol) vozEspanol = elegirVoz();
+  // iOS también exige un toque para el reproductor de audio: lo "despertamos" con silencio.
+  if (reproductor && indice.size) {
+    reproductor.src = 'audio/silencio.mp3';
+    reproductor.play().catch(() => {});
+  }
 }
 
 /** Registra qué hacer si la voz no logra sonar (por ejemplo, modo silencio). */
@@ -98,12 +105,18 @@ export function siNoSuena(fn) {
 
 /** Detiene cualquier voz en curso. */
 export function callar() {
+  turno += 1;
+  try {
+    reproductor?.pause();
+  } catch {
+    /* nada sonando */
+  }
   fraseActual = null;
   if (sintesis && (sintesis.speaking || sintesis.pending)) sintesis.cancel();
 }
 
-/** Lee un texto en voz alta. Devuelve una promesa que termina al acabar. */
-export function hablar(texto, { lento = false } = {}) {
+/** Lee un texto con la voz del iPhone (respaldo cuando no hay audio pregrabado). */
+function hablarSintesis(texto, { lento = false } = {}) {
   return new Promise((resolve) => {
     if (!sintesis || !texto) return resolve();
     // Quitamos emojis y comillas para que la voz no los lea.
@@ -156,6 +169,62 @@ export function hablar(texto, { lento = false } = {}) {
     if (ocupado) setTimeout(decir, 120);
     else decir();
   });
+}
+
+// ---------- Audio pregrabado (voz neural) ----------
+// Si existe audio/indice.json (lo crea tools/generar-audio.mjs), las frases
+// fijas se reproducen con la grabación de alta calidad. Lo que no esté
+// grabado (por ejemplo, las correcciones) se lee con la voz del iPhone.
+
+const reproductor = typeof Audio !== 'undefined' ? new Audio() : null;
+const indice = new Map();
+let turno = 0;
+
+export const cargaAudio = (async () => {
+  try {
+    const res = await fetch('audio/indice.json', { cache: 'no-cache' });
+    if (!res.ok) return;
+    const datos = await res.json();
+    for (const [frase, archivo] of Object.entries(datos.frases || {})) indice.set(frase, archivo);
+  } catch {
+    /* sin audio pregrabado: se usa la voz del iPhone */
+  }
+})();
+
+export const tieneAudioPregrabado = () => indice.size > 0;
+
+function reproducir(archivo, { lento = false } = {}) {
+  return new Promise((resolve) => {
+    if (!reproductor) return resolve(false);
+    let listo = false;
+    const fin = (ok) => {
+      if (listo) return;
+      listo = true;
+      reproductor.onended = reproductor.onerror = null;
+      resolve(ok);
+    };
+    reproductor.onended = () => fin(true);
+    reproductor.onerror = () => fin(false);
+    reproductor.src = `audio/${archivo}`;
+    reproductor.preservesPitch = true;
+    reproductor.playbackRate = lento ? 0.75 : 1;
+    reproductor.play().catch(() => fin(false));
+  });
+}
+
+/** Lee un texto en voz alta. Devuelve una promesa que termina al acabar. */
+export async function hablar(texto, opciones = {}) {
+  callar();
+  const mio = turno;
+  const frases = partirFrases(texto || '');
+  if (!frases.length) return;
+  if (!frases.some((f) => indice.has(f))) return hablarSintesis(texto, opciones);
+  for (const frase of frases) {
+    if (mio !== turno) return; // alguien pidió callar o hablar otra cosa
+    if (indice.has(frase) && (await reproducir(indice.get(frase), opciones))) continue;
+    if (mio !== turno) return;
+    await hablarSintesis(frase, opciones);
+  }
 }
 
 const Reconocimiento = window.SpeechRecognition || window.webkitSpeechRecognition;

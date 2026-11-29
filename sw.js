@@ -1,7 +1,7 @@
 // Service worker: guarda los archivos de la app en el iPhone para que
 // funcione sin internet. Si cambias algún archivo, sube el número de VERSION
 // para que el iPhone descargue la versión nueva.
-const VERSION = 'v2';
+const VERSION = 'v3';
 const CACHE = `espanol-maria-${VERSION}`;
 const ARCHIVOS = [
   './',
@@ -17,13 +17,31 @@ const ARCHIVOS = [
   './js/engine/claude.js',
   './js/engine/corrections.js',
   './js/engine/text.js',
+  './js/frases.js',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARCHIVOS)).then(() => self.skipWaiting()));
+  e.waitUntil(
+    caches.open(CACHE)
+      .then(async (c) => {
+        await c.addAll(ARCHIVOS);
+        // Si hay audio pregrabado, también se guarda para usarlo sin internet.
+        try {
+          const res = await fetch('./audio/indice.json', { cache: 'no-cache' });
+          if (res.ok) {
+            const { frases = {} } = await res.clone().json();
+            await c.put('./audio/indice.json', res);
+            await c.addAll(['./audio/silencio.mp3', ...new Set(Object.values(frases).map((a) => `./audio/${a}`))]);
+          }
+        } catch {
+          /* sin audio pregrabado */
+        }
+      })
+      .then(() => self.skipWaiting()),
+  );
 });
 
 self.addEventListener('activate', (e) => {
