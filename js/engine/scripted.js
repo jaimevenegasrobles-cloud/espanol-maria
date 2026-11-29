@@ -6,6 +6,9 @@ import { detectarError, correccionAmable } from './corrections.js';
 import { contieneAlguna } from './text.js';
 
 const ELOGIOS = ['¡Muy bien!', '¡Perfecto!', '¡Excelente!', '¡Qué bien lo dijiste!', '¡Eso es!'];
+
+/** Frases fijas del motor (para grabarlas con voz neural: tools/generar-audio.mjs). */
+export const FRASES_FIJAS = [...ELOGIOS, 'Mmm, no te entendí bien.', 'No te preocupes.', '¡Sigamos!'];
 const MAX_INTENTOS = 2;
 
 export class MotorGuion {

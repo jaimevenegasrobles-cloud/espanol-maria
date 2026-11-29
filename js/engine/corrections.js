@@ -202,7 +202,7 @@ export function detectarError(texto) {
 }
 
 /** Frases de ánimo para acompañar una corrección (nunca decimos "error"). */
-const ANIMOS = ['¡Casi!', '¡Muy bien!', '¡Se entiende perfecto!', '¡Bien!', '¡Vas muy bien!'];
+export const ANIMOS = ['¡Casi!', '¡Muy bien!', '¡Se entiende perfecto!', '¡Bien!', '¡Vas muy bien!'];
 
 export function correccionAmable(c, azar = Math.random) {
   if (!c) return '';

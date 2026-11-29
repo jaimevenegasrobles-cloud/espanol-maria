@@ -1,0 +1,56 @@
+# Graba con voz neural chilena (Azure) todas las frases fijas de la app
+# y guarda los archivos en audio/. La clave vive en los "secrets" del
+# repositorio (Settings › Secrets and variables › Actions), nunca en el código.
+name: Generar audio
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths:
+      - 'js/content/**'
+      - 'js/engine/**'
+      - 'js/frases.js'
+      - 'tools/generar-audio.mjs'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: generar-audio
+  cancel-in-progress: false
+
+jobs:
+  audio:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Revisar que la clave esté configurada
+        env:
+          AZURE_SPEECH_KEY: ${{ secrets.AZURE_SPEECH_KEY }}
+          AZURE_SPEECH_REGION: ${{ secrets.AZURE_SPEECH_REGION }}
+        run: |
+          if [ -z "$AZURE_SPEECH_KEY" ] || [ -z "$AZURE_SPEECH_REGION" ]; then
+            echo "::error::Faltan los secrets AZURE_SPEECH_KEY y AZURE_SPEECH_REGION"
+            exit 1
+          fi
+      - name: Grabar frases nuevas
+        env:
+          AZURE_SPEECH_KEY: ${{ secrets.AZURE_SPEECH_KEY }}
+          AZURE_SPEECH_REGION: ${{ secrets.AZURE_SPEECH_REGION }}
+          AZURE_VOICE: ${{ vars.AZURE_VOICE }}
+        run: node tools/generar-audio.mjs --azure
+      - name: Guardar el audio en el repositorio
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add audio
+          if git diff --cached --quiet; then
+            echo "No hay audio nuevo."
+          else
+            git commit -m "Audio: grabar frases nuevas con voz neural"
+            git push
+          fi
