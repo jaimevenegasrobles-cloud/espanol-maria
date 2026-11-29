@@ -26,8 +26,11 @@ const NOVEDAD = /\b(eddy|flo|grandma|grandpa|abuel[ao]|reed|rocko|sandy|shelley|
 /** Puntaje de calidad: Premium > Mejorada > normal; Latinoamérica antes que España. */
 function puntaje(v) {
   let p = 0;
-  if (/premium/i.test(v.name)) p += 100;
-  else if (/enhanced|mejorad/i.test(v.name)) p += 60;
+  // En iOS la calidad a veces solo aparece en el identificador
+  // (por ejemplo "com.apple.voice.enhanced.es-CL.Francisca"), no en el nombre.
+  const id = `${v.name} ${v.voiceURI || ''}`;
+  if (/premium/i.test(id)) p += 100;
+  else if (/enhanced|mejorad/i.test(id)) p += 60;
   if (NOVEDAD.test(v.name)) p -= 200;
   const i = REGIONES.indexOf(v.lang.replace('_', '-'));
   p += i === -1 ? 0 : 10 - i;
@@ -69,6 +72,9 @@ export function usarVoz(voiceURI) {
 }
 
 export const vozActual = () => vozEspanol;
+
+/** ¿Es una voz de alta calidad (Premium o Mejorada)? */
+export const esAltaCalidad = (v) => /premium|enhanced|mejorad/i.test(`${v.name} ${v.voiceURI || ''}`);
 
 if (sintesis) {
   vozEspanol = elegirVoz();

@@ -7,7 +7,7 @@ import { crearMotor } from './engine/index.js';
 import { REGLAS } from './engine/corrections.js';
 import {
   hablar, callar, escuchar, dejarDeEscuchar, puedeEscuchar, puedeHablar,
-  desbloquearAudio, siNoSuena, mensajeErrorMicrofono, listarVoces, usarVoz, vozActual,
+  desbloquearAudio, siNoSuena, mensajeErrorMicrofono, listarVoces, usarVoz, vozActual, esAltaCalidad,
 } from './speech.js';
 import * as progreso from './progress.js';
 
@@ -334,7 +334,7 @@ function pantallaVoz() {
   const fila = (v) => `
     <div class="voz ${actual && v.voiceURI === actual.voiceURI ? 'elegida' : ''}">
       <button class="voz-nombre" data-usar="${esc(v.voiceURI)}">
-        <strong>${esc(v.name)}</strong><small>${esc(v.lang)}${/premium|enhanced|mejorad/i.test(v.name) ? ' · alta calidad' : ''}</small>
+        <strong>${esc(v.name)}</strong><small>${esc(v.lang)}${esAltaCalidad(v) ? ' · alta calidad' : ''}</small>
       </button>
       <button class="boton-chico" data-probar="${esc(v.voiceURI)}" aria-label="Probar ${esc(v.name)}">▶ Probar</button>
     </div>`;
