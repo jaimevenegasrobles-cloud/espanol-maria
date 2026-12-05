@@ -56,6 +56,16 @@ Ojo: GitHub Pages en un repositorio **privado** requiere un plan pago (GitHub Pr
 - **Modo silencio:** en el iPhone, la voz de las páginas web no suena si el teléfono está en silencio (interruptor del costado). La app muestra un aviso si la voz no arranca.
 - **Voces más naturales (gratis):** en el iPhone, Ajustes › Accesibilidad › Contenido leído › Voces › Español, y descargar una voz **Premium** o **Mejorada**. Luego, en la app, botón **🗣️ Voz** para elegirla. La app prefiere sola las voces de alta calidad si están instaladas.
 
+## Voz neural pregrabada (voz chilena de Azure)
+
+Safari en iPhone (iOS 18 o más) no deja que las páginas web usen las voces Mejoradas o Premium del teléfono. Por eso, las frases fijas de la app (palabras, ejemplos, trampas y diálogos) se graban una vez con una voz neural chilena (`es-CL-CatalinaNeural`) y se guardan en `audio/`. Lo que no está grabado, como las correcciones, se lee con la voz del iPhone.
+
+- **Automático:** el workflow `Generar audio` (GitHub Actions) graba las frases nuevas cada vez que cambia el contenido en `main`. También se puede lanzar a mano: Actions › Generar audio › Run workflow.
+- **Clave:** se guarda en Settings › Secrets and variables › Actions como `AZURE_SPEECH_KEY` y `AZURE_SPEECH_REGION`. Nunca va en el código.
+- **Costo:** las 3 unidades actuales suman unos 3.400 caracteres. El plan gratis de Azure (F0) incluye 500.000 caracteres al mes.
+- Para ver cuántos caracteres hay sin grabar nada: `node tools/generar-audio.mjs --contar`.
+- Para usar otra voz, crea la variable `AZURE_VOICE` en Settings › Secrets and variables › Actions › Variables (por ejemplo, `es-CL-LorenzoNeural`).
+
 ## Limitaciones conocidas
 
 - **Conversación con guiones:** entiende las respuestas esperadas de cada diálogo y los errores típicos, pero no frases muy libres. Tras 2 intentos, le da la respuesta a María y sigue, para que nunca se quede atascada.
