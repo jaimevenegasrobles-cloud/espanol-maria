@@ -37,6 +37,24 @@ export function textosFijos() {
 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// El plan gratis de Azure (F0) acepta unas 20 peticiones por minuto.
+// Por eso esperamos un poco entre frases y, si Azure pide calma (429), reintentamos.
+const PAUSA_AZURE_MS = Number(process.env.AZURE_PAUSA_MS ?? 3200);
+const REINTENTOS = 6;
+
+async function conReintentos(pedir) {
+  for (let intento = 1; ; intento += 1) {
+    const res = await pedir();
+    if (res.ok || intento >= REINTENTOS || !(res.status === 429 || res.status >= 500)) return res;
+    const segundos = Number(res.headers.get('retry-after')) || 10 * intento;
+    console.log(`  Azure pidió esperar (${res.status}). Reintento ${intento} en ${segundos} s…`);
+    await res.arrayBuffer().catch(() => {});
+    await esperar(segundos * 1000);
+  }
+}
+
 async function azure(frase) {
   const { AZURE_SPEECH_KEY: clave, AZURE_SPEECH_REGION: region } = process.env;
   const voz = process.env.AZURE_VOICE || 'es-CL-CatalinaNeural';
@@ -44,7 +62,8 @@ async function azure(frase) {
   const ssml = frase === null
     ? `<speak version="1.0" xml:lang="es-CL"><voice name="${voz}"><break time="200ms"/></voice></speak>`
     : `<speak version="1.0" xml:lang="es-CL"><voice name="${voz}"><prosody rate="-8%">${esc(frase)}</prosody></voice></speak>`;
-  const res = await fetch(`https://${region}.tts.speech.microsoft.com/cognitiveservices/v1`, {
+  await esperar(PAUSA_AZURE_MS);
+  const res = await conReintentos(() => fetch(`https://${region}.tts.speech.microsoft.com/cognitiveservices/v1`, {
     method: 'POST',
     headers: {
       'Ocp-Apim-Subscription-Key': clave,
@@ -53,7 +72,7 @@ async function azure(frase) {
       'User-Agent': 'espanol-maria',
     },
     body: ssml,
-  });
+  }));
   if (!res.ok) throw new Error(`Azure respondió ${res.status}: ${await res.text()}`);
   return Buffer.from(await res.arrayBuffer());
 }
