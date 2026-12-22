@@ -7,7 +7,8 @@ import { crearMotor } from './engine/index.js';
 import { REGLAS } from './engine/corrections.js';
 import {
   hablar, callar, escuchar, dejarDeEscuchar, puedeEscuchar, puedeHablar,
-  desbloquearAudio, siNoSuena, mensajeErrorMicrofono, listarVoces, usarVoz, vozActual,
+  desbloquearAudio, audioListo, siNoSuena, mensajeErrorMicrofono, listarVoces, usarVoz, vozActual,
+  cargaAudio, cantidadFrasesGrabadas, hablarConVozDelIphone,
 } from './speech.js';
 import * as progreso from './progress.js';
 
@@ -328,7 +329,9 @@ function pantallaAvance() {
 }
 
 // ---------- Voz ----------
-function pantallaVoz() {
+async function pantallaVoz() {
+  await cargaAudio;
+  const grabadas = cantidadFrasesGrabadas();
   const voces = listarVoces();
   const actual = vozActual();
   const fila = (v) => `
@@ -340,28 +343,31 @@ function pantallaVoz() {
     </div>`;
   pintar(h(`
     <header class="cabecera-clase"><button class="boton-chico" id="volver" aria-label="Volver al inicio">‹ Inicio</button><span class="titulo-clase">🗣️ Voz</span></header>
-    <p>Elige la voz que más te guste. Toca ▶ para escucharla y luego toca su nombre.</p>
-    ${voces.length ? `<div class="lista">${voces.map(fila).join('')}</div>` : '<p class="ayuda">Todavía no encuentro voces en español. Espera unos segundos y vuelve a abrir esta pantalla.</p>'}
     <div class="frase-dia">
-      <strong>¿Suena robótica?</strong><br>
-      El iPhone tiene voces más naturales gratis. Descárgalas en <b>Ajustes › Accesibilidad › Contenido leído › Voces › Español</b>
-      y elige una versión <b>Premium</b> o <b>Mejorada</b>. Después vuelve aquí y elígela.
+      <strong>Voz chilena grabada (Catalina)</strong><br>
+      ${grabadas
+        ? `✅ Activa: ${grabadas} frases de las clases suenan con esta voz.`
+        : '⚠️ No encontré el audio grabado. Revisa que haya internet y vuelve a abrir la app.'}
+      ${grabadas ? '<br><button class="boton-chico" id="probar-grabada">▶ Escuchar a Catalina</button>' : ''}
     </div>
+    <p>Las correcciones y respuestas que cambian cada vez se leen con una voz del iPhone. Elige cuál: toca ▶ para escucharla y luego toca su nombre.</p>
+    ${voces.length ? `<div class="lista">${voces.map(fila).join('')}</div>` : '<p class="ayuda">Todavía no encuentro voces en español. Espera unos segundos y vuelve a abrir esta pantalla.</p>'}
   `));
   conectarVolver();
   const muestra = 'Hola, María. ¿Cómo estás? Hoy vamos a practicar español juntos.';
+  app.querySelector('#probar-grabada')?.addEventListener('click', () => hablar(muestra));
   app.querySelectorAll('[data-probar]').forEach((b) => {
     b.onclick = () => {
       const anterior = vozActual();
       usarVoz(b.dataset.probar);
-      hablar(muestra);
+      hablarConVozDelIphone(muestra);
       if (anterior) usarVoz(anterior.voiceURI);
     };
   });
   app.querySelectorAll('[data-usar]').forEach((b) => {
     b.onclick = () => {
       usarVoz(b.dataset.usar);
-      hablar('¡Perfecto! Usaré esta voz.');
+      hablarConVozDelIphone('¡Perfecto! Usaré esta voz.');
       pantallaVoz();
     };
   });
@@ -389,9 +395,12 @@ window.addEventListener('hashchange', () => {
   router();
 });
 
-// iOS: el sonido solo se habilita después de un toque. Lo hacemos en el primero.
-['pointerdown', 'touchend', 'click'].forEach((ev) =>
-  document.addEventListener(ev, desbloquearAudio, { once: true, capture: true }));
+// iOS: el sonido solo se habilita después de un toque de verdad (touchend o click;
+// pointerdown no sirve en el iPhone). Lo intentamos en cada toque hasta lograrlo.
+['touchend', 'click'].forEach((ev) =>
+  document.addEventListener(ev, (e) => {
+    if (!audioListo()) desbloquearAudio(e);
+  }, { capture: true, passive: true }));
 siNoSuena(avisoSinSonido);
 
 // Si María cambia de app o bloquea el teléfono, se calla la voz y el micrófono.

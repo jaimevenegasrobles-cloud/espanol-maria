@@ -82,21 +82,32 @@ if (sintesis) {
 
 export const puedeHablar = () => !!sintesis;
 
-/** Se llama con el primer toque en la pantalla: habilita el sonido en iOS. */
-export function desbloquearAudio() {
-  if (desbloqueado || !sintesis) return;
-  desbloqueado = true;
-  const u = new SpeechSynthesisUtterance(' ');
-  u.volume = 0;
-  u.lang = 'es-CL';
-  sintesis.speak(u);
-  if (!vozEspanol) vozEspanol = elegirVoz();
-  // iOS también exige un toque para el reproductor de audio: lo "despertamos" con silencio.
-  if (reproductor && indice.size) {
+/**
+ * Se llama con cada toque hasta que el sonido quede habilitado (iOS).
+ * Ojo: en el iPhone, `pointerdown` NO cuenta como "toque" para el audio;
+ * solo `touchend` y `click`. Por eso no nos damos por desbloqueados hasta
+ * que el reproductor realmente logra sonar.
+ */
+export function desbloquearAudio(evento) {
+  if (evento?.type === 'pointerdown' || evento?.type === 'touchstart') return;
+  if (sintesis && !desbloqueado) {
+    desbloqueado = true;
+    const u = new SpeechSynthesisUtterance(' ');
+    u.volume = 0;
+    u.lang = 'es-CL';
+    sintesis.speak(u);
+    if (!vozEspanol) vozEspanol = elegirVoz();
+  }
+  // El reproductor de audio también exige un toque: lo "despertamos" con silencio.
+  if (reproductor && !audioDesbloqueado && reproductor.paused) {
     reproductor.src = 'audio/silencio.mp3';
-    reproductor.play().catch(() => {});
+    reproductor.play().then(() => {
+      audioDesbloqueado = true;
+    }).catch(() => {});
   }
 }
+
+export const audioListo = () => audioDesbloqueado;
 
 /** Registra qué hacer si la voz no logra sonar (por ejemplo, modo silencio). */
 export function siNoSuena(fn) {
@@ -179,6 +190,7 @@ function hablarSintesis(texto, { lento = false } = {}) {
 const reproductor = typeof Audio !== 'undefined' ? new Audio() : null;
 const indice = new Map();
 let turno = 0;
+let audioDesbloqueado = false;
 
 export const cargaAudio = (async () => {
   try {
@@ -192,6 +204,13 @@ export const cargaAudio = (async () => {
 })();
 
 export const tieneAudioPregrabado = () => indice.size > 0;
+export const cantidadFrasesGrabadas = () => indice.size;
+
+/** Lee con la voz del iPhone aunque la frase esté grabada (para probar voces). */
+export function hablarConVozDelIphone(texto, opciones = {}) {
+  callar();
+  return hablarSintesis(texto, opciones);
+}
 
 function reproducir(archivo, { lento = false } = {}) {
   return new Promise((resolve) => {
@@ -205,10 +224,16 @@ function reproducir(archivo, { lento = false } = {}) {
     };
     reproductor.onended = () => fin(true);
     reproductor.onerror = () => fin(false);
+    reproductor.onplaying = () => {
+      audioDesbloqueado = true;
+    };
     reproductor.src = `audio/${archivo}`;
     reproductor.preservesPitch = true;
     reproductor.playbackRate = lento ? 0.75 : 1;
-    reproductor.play().catch(() => fin(false));
+    reproductor.play().catch((e) => {
+      console.warn('No se pudo reproducir el audio grabado:', e?.name || e);
+      fin(false);
+    });
   });
 }
 
@@ -218,6 +243,12 @@ export async function hablar(texto, opciones = {}) {
   const mio = turno;
   const frases = partirFrases(texto || '');
   if (!frases.length) return;
+  // Si el índice de audio aún no llegó (recién abierta la app), lo esperamos
+  // un momento en vez de caer de inmediato en la voz del iPhone.
+  if (!indice.size) {
+    await Promise.race([cargaAudio, new Promise((r) => setTimeout(r, 1500))]);
+    if (mio !== turno) return;
+  }
   if (!frases.some((f) => indice.has(f))) return hablarSintesis(texto, opciones);
   for (const frase of frases) {
     if (mio !== turno) return; // alguien pidió callar o hablar otra cosa
