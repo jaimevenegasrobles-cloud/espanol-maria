@@ -1,7 +1,7 @@
 // Service worker: guarda los archivos de la app en el iPhone para que
 // funcione sin internet. Si cambias algún archivo, sube el número de VERSION
 // para que el iPhone descargue la versión nueva.
-const VERSION = 'v3';
+const VERSION = 'v4';
 const CACHE = `espanol-maria-${VERSION}`;
 const ARCHIVOS = [
   './',
@@ -52,14 +52,60 @@ self.addEventListener('activate', (e) => {
   );
 });
 
+// El audio grabado (audio/*.mp3) no cambia nunca: se sirve desde lo guardado.
+// Safari pide el audio "por partes" (encabezado Range) y exige que la respuesta
+// sea parcial (206); si no, el iPhone no lo reproduce. Por eso armamos esa
+// respuesta parcial nosotros.
+async function servirAudio(req) {
+  const cache = await caches.open(CACHE);
+  let res = await cache.match(req.url);
+  if (!res) {
+    res = await fetch(req.url);
+    if (!res.ok) return res;
+    await cache.put(req.url, res.clone());
+  }
+  const rango = req.headers.get('range');
+  if (!rango) return res;
+  const datos = await res.arrayBuffer();
+  const total = datos.byteLength;
+  const m = /bytes=(\d*)-(\d*)/.exec(rango);
+  let inicio = 0;
+  let fin = total - 1;
+  if (m && m[1]) {
+    inicio = Number(m[1]);
+    if (m[2]) fin = Math.min(Number(m[2]), total - 1);
+  } else if (m && m[2]) {
+    inicio = Math.max(0, total - Number(m[2]));
+  }
+  if (inicio >= total) {
+    return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${total}` } });
+  }
+  return new Response(datos.slice(inicio, fin + 1), {
+    status: 206,
+    headers: {
+      'Content-Type': 'audio/mpeg',
+      'Content-Range': `bytes ${inicio}-${fin}/${total}`,
+      'Content-Length': String(fin - inicio + 1),
+      'Accept-Ranges': 'bytes',
+    },
+  });
+}
+
 // Primero la red (para recibir mejoras); si no hay internet, lo guardado.
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  if (/\/audio\/[^/]+\.mp3$/.test(new URL(e.request.url).pathname)) {
+    e.respondWith(servirAudio(e.request).catch(() => fetch(e.request)));
+    return;
+  }
   e.respondWith(
     fetch(e.request)
       .then((res) => {
-        const copia = res.clone();
-        caches.open(CACHE).then((c) => c.put(e.request, copia));
+        // Solo guardamos respuestas completas (una parcial 206 no se puede guardar).
+        if (res.status === 200) {
+          const copia = res.clone();
+          caches.open(CACHE).then((c) => c.put(e.request, copia)).catch(() => {});
+        }
         return res;
       })
       .catch(() => caches.match(e.request).then((r) => r || caches.match('./index.html'))),
